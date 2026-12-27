@@ -1,0 +1,96 @@
+#version 450
+// One workgroup owns a complete 12 x 12 sheet, including the four diagonals at each vertex.
+layout(local_size_x=12,local_size_y=12,local_size_z=1) in;
+struct Point { vec4 last; vec4 now; };
+struct Drive { vec4 shift; vec4 accel; vec4 ball; };
+layout(set=0,binding=0,std430) restrict buffer Fabric { Point state[]; };
+layout(set=0,binding=1,rgba16f) uniform restrict writeonly image2D atlas;
+layout(set=0,binding=2,std430) restrict readonly buffer Inputs { Drive drives[]; };
+layout(push_constant,std430) uniform Params {
+    vec4 motion; // time, iterations, reset, moving test rig
+    vec4 wind;   // local acceleration xyz, gust
+} pc;
+shared vec4 sheet[144];
+const float W = 1.4 / 11.0;
+const float H = 1.35 / 11.0;
+const float D = sqrt(W*W+H*H);
+vec3 correction(vec3 x, int j, float len){
+    vec3 d=sheet[j].xyz-x;
+    return d*(1.0-len*inversesqrt(max(dot(d,d),1e-10)));
+}
+vec3 cap_len(vec3 d, float r){
+    return d*min(1.0,r*inversesqrt(max(dot(d,d),1e-10)));
+}
+void main() {
+    int b=int(gl_WorkGroupID.x);
+    int i=int(gl_LocalInvocationIndex);
+    int x=i%12, y=i/12;
+    int k=b*144+i;
+    float u=float(x)/11., v=float(y)/11.;
+    float ph=float(b)*2.39996323;
+    Drive input_data=drives[b];
+    // Equal arc lengths along the folded seam at the top.
+    const float fold_x[12]=float[12](-.6111316,-.4970476,-.3924283,-.2702914,-.1735198,-.046839,
+                                    .046839,.1735198,.2702914,.3924283,.4970476,.6111316);
+    bool reset=pc.motion.z>0.5 || input_data.shift.w>.5;
+    vec3 p=reset?vec3(0.):state[k].now.xyz;
+    vec3 last=reset?vec3(0.):state[k].last.xyz;
+    int l=i-int(x>0),r=i+int(x<11);
+    int a=i-12*int(y>0),d=i+12*int(y<11);
+    // Two 1/120 s steps in the same workgroup. No extra device dispatch or readback.
+    for(int sub=0;sub<2;sub++){
+        float t=pc.motion.x-float(1-sub)/120.;
+        vec3 anchor=input_data.shift.xyz;
+        vec4 ball=input_data.ball;
+        if(pc.motion.w>0.5) {
+            anchor+=vec3(.072*sin(3.13*t+ph),.017*sin(5.5*t+ph),.088*cos(3.13*t+ph));
+            ball=vec4(.26*sin(2.04*t+ph),-.06,-.40+.294*(1.-cos(2.86*t+ph*.28))*smoothstep(0.,.63,t),.285);
+        }
+        vec3 pin=anchor+vec3(fold_x[x],.675,.057*sin(18.849556*u));
+        vec3 rest=pin+vec3(0.,-v*1.35,0.);
+        vec3 old=(reset && sub==0)?rest:p;
+        vec3 vel=(reset && sub==0)?vec3(0.):cap_len(old-last,.0365);
+        float wind_force=length(pc.wind.xyz);
+        float ripple=sin(4.5*t-4.1*v+5.2*u+ph);
+        vec3 air=pc.wind.xyz*(.84+.35*sin(t*2.4+ph*.67)+.28*ripple)
+            +wind_force*vec3(.53*sin(2.1*t+ph-1.7*v),.10*ripple,.48*sin(3.75*t-3.6*v+ph+u*3.0));
+        vec3 force=vec3(0.,-9.81,0.)+input_data.accel.xyz+air+vec3(10.,2.0,14.)*pc.wind.w;
+        p=old+.988*vel+force*(1./14400.);
+        if(y==0) p=pin;
+        sheet[i]=vec4(p,0.);
+        barrier();
+        // Project stretch and shear in parallel. Boundary samples never cross a workgroup.
+        for(int iter=0;iter<int(pc.motion.y);iter++) {
+            vec3 q=p;
+            if(y!=0){
+                vec3 edges=correction(p,l,W)+correction(p,r,W)+correction(p,a,H)+correction(p,d,H);
+                vec3 shear=vec3(0.);
+                if(x>0)  shear+=correction(p,i-13,D);
+                if(x<11) shear+=correction(p,i-11,D);
+                if(y<11 && x>0)  shear+=correction(p,i+11,D);
+                if(y<11 && x<11) shear+=correction(p,i+13,D);
+                vec3 bend=vec3(0.);
+                if(x>0 && x<11) bend+=sheet[l].xyz+sheet[r].xyz-2.*p;
+                if(y<11) bend+=sheet[a].xyz+sheet[d].xyz-2.*p;
+                q+=.31*edges+.114*shear+.005*bend;
+                q=pin+cap_len(q-pin,1.365*v+.002);
+                if(ball.w>0.){
+                    vec3 rel=q-ball.xyz;
+                    float dist=length(rel);
+                    if(dist<ball.w+.017) q=ball.xyz+(ball.w+.017)*(dist>1e-6 ? rel/dist:vec3(0.,0.,1.));
+                }
+            }
+            barrier();
+            p=q;
+            sheet[i]=vec4(p,0.);
+            barrier();
+        }
+        last=(reset && sub==0)?p:old;
+    }
+    vec3 n=cross(sheet[d].xyz-sheet[a].xyz,sheet[r].xyz-sheet[l].xyz);
+    n=dot(n,n)>1e-12?normalize(n):vec3(0.,0.,1.);
+    state[k].last=vec4(last,1.);
+    state[k].now=vec4(p,1.);
+    imageStore(atlas,ivec2(x,b*12+y),vec4(p,1.));
+    imageStore(atlas,ivec2(x+12,b*12+y),vec4(n,1.));
+}
