@@ -12,7 +12,7 @@ func capture(lab: Node, output: String, preview: bool) -> bool:
 		lab._set_shadows(which==3)
 		lab.layout(which)
 		lab.foot.text = [
-			"左侧沿用原来的波形变形，右侧加入重力、阵风与球体接触",
+			"上沿收褶      /      重力、阵风与球体接触",
 			"每片 144 个物理点      /      529 个显示顶点",
 			"固定上沿随动      /      分别计算每片布的惯性",
 			"同一批次解算      /      开启实时投影"
@@ -23,7 +23,6 @@ func capture(lab: Node, output: String, preview: bool) -> bool:
 				cloth.gust = .85
 			cloth.step()
 			if which==0:
-				cloth.material.set_shader_parameter("seconds",cloth.clock_s)
 				camera.look_at_from_position(Vector3(2.+4.*sin(j*.0103),2.,23.),Vector3.ZERO)
 			await RenderingServer.frame_post_draw
 			frame+=1

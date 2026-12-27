@@ -1,4 +1,4 @@
-"""Exercise local snapshots and non-overwriting installation without Godot or network access."""
+"""Check the ClothLite template and exercise safe installation without a GPU or network."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,19 +7,8 @@ import sys
 import tempfile
 
 SKILL = Path(__file__).resolve().parents[1] / "skills/godot-tinynedo"
-
-
-def call(script, *args):
-    result = subprocess.run(
-        [sys.executable, "-I", "-B", "-X", "utf8", str(SKILL/"scripts"/script), *map(str,args)],
-        stdout=subprocess.PIPE, check=True, encoding="utf8",
-    )
-    return result.stdout
-
-
-def inventory(folder):
-    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in folder.rglob("*") if p.is_file()}
+INSTALL = SKILL / "scripts/clothlite.py"
+RUNTIME = "addons/cloth_lite/"
 
 
 def require(condition, why):
@@ -27,30 +16,51 @@ def require(condition, why):
         raise RuntimeError(why)
 
 
+def check_action(action, *args, exit_code=0):
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-X", "utf8", str(INSTALL), *map(str, args)],
+        stdout=subprocess.PIPE, encoding="utf8",
+    )
+    info = json.loads(result.stdout)
+    require(result.returncode == exit_code and info["action"] == action, info)
+    return info
+
+
+def inventory(folder):
+    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in folder.rglob("*") if p.is_file()}
+
+
 def main():
-    with tempfile.TemporaryDirectory(prefix="cloth-lab-") as temp:
-        base = Path(temp)
-        lite, tiny, multi = (base/n for n in ("ClothLite","TinyNeDO","ScaleLab"))
-        call("clothlite.py","--demo",lite)
-        call("ensure.py","--offline","--demo",tiny)
-        call("scale.py",multi)
-        for project, manifest in [(lite,"clothlite-lock.json"),(tiny,"lock.json")]:
-            expected = json.loads((SKILL/"references"/manifest).read_bytes())["files"]
-            require(inventory(project)==expected, "Snapshot drift: "+project.name)
-        require((multi/"project.godot").is_file() and (multi/"bench.gd").is_file(), "ScaleLab incomplete")
-        require(len(list((multi/"addons/tinynedo/kernels").glob("*.comp")))==13,"Missing kernels")
-        original = inventory(tiny)
-        result = json.loads(call("clothlite.py","--addon",tiny))
-        require(result["action"]=="added-runtime","Runtime copy failed")
-        require(original.items()<=inventory(tiny).items(),"Original project modified")
-        result = json.loads(call("clothlite.py","--addon",tiny))
-        require(result["action"]=="already-installed","Repeat install changed project")
-        (tiny/"addons/cloth_lite/step.comp").write_text("// local edit\n",encoding="utf8")
-        edited = inventory(tiny)
-        result = json.loads(call("clothlite.py","--check",tiny))
-        require(result["action"]=="keep-local" and result["differences"]==["step.comp"],"Edit not detected")
-        require(inventory(tiny)==edited,"Read-only check wrote to the project")
-    print("PASS: ClothLite, tinyNeDO, ScaleLab and runtime preservation")
+    expected = json.loads((SKILL / "references/clothlite-lock.json").read_bytes())["files"]
+    runtime = {k: v for k, v in expected.items() if k.startswith(RUNTIME)}
+    check_action("verified")
+    with tempfile.TemporaryDirectory(prefix="clothlite-") as temp:
+        base = Path(temp).resolve()
+        demo = base / "demo"
+        check_action("created-demo", "--demo", demo)
+        check_action("hold", "--demo", demo, exit_code=1)
+        require(inventory(demo) == expected, "Demo content changed")
+
+        game = base / "game"
+        game.mkdir()
+        (game / "project.godot").write_bytes((demo / "project.godot").read_bytes())
+        (game / "main.tscn").write_bytes(b'[gd_scene format=3]\n[node name="Game" type="Node"]\n')
+        original = inventory(game)
+        check_action("absent", "--check", game)
+        require(inventory(game) == original, "Inspection wrote to game")
+        check_action("added-runtime", "--addon", game)
+        check_action("already-installed", "--addon", game)
+        require(inventory(game) == original | runtime, "Unexpected installation contents")
+
+        (game / RUNTIME / "step.comp").write_bytes(b"// local edit\n")
+        edited = inventory(game)
+        report = check_action("keep-local", "--check", game)
+        require(report["differences"] == ["step.comp"], "Local edit not detected")
+        check_action("keep-local", "--addon", game, exit_code=1)
+        require(inventory(game) == edited, "Local edit overwritten")
+
+    print(f"PASS ClothLite | {len(expected)} demo files | {len(runtime)} runtime files | local edits preserved")
 
 
 if __name__ == "__main__":

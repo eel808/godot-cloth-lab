@@ -2,7 +2,7 @@ extends Node3D
 
 const Panels = preload("res://addons/cloth_lite/cloth_batch.gd")
 const Trials = preload("res://trials.gd")
-const GRIDS := [Vector2i(2,1),Vector2i(4,3),Vector2i(6,4),Vector2i(8,6),Vector2i(12,8)]
+const GRIDS := [Vector2i(1,1),Vector2i(4,3),Vector2i(6,4),Vector2i(8,6),Vector2i(12,8)]
 var cloth := Panels.new()
 var camera := Camera3D.new()
 var key := DirectionalLight3D.new()
@@ -10,8 +10,6 @@ var backdrop := MeshInstance3D.new()
 var hud := CanvasLayer.new()
 var heading := Label.new()
 var meta := Label.new()
-var note_a := Label.new()
-var note_b := Label.new()
 var notice := Label.new()
 var foot := Label.new()
 var page := 2
@@ -141,8 +139,6 @@ func _ui() -> void:
 	_label(heading,Vector2(58,27),1130,36,"#f0f5ff")
 	_label(meta,Vector2(1110,29),750,25,"#aec4de",HORIZONTAL_ALIGNMENT_RIGHT)
 	_label(foot,Vector2(50,995),1820,25,"#bdd0e7",HORIZONTAL_ALIGNMENT_CENTER)
-	_label(note_a,Vector2(105,926),770,30,"#a9c3ff",HORIZONTAL_ALIGNMENT_CENTER)
-	_label(note_b,Vector2(1045,926),770,30,"#70e1d6",HORIZONTAL_ALIGNMENT_CENTER)
 	_label(notice,Vector2(52,410),1816,29,"#e8f5fc",HORIZONTAL_ALIGNMENT_CENTER)
 
 func layout(which: int) -> void:
@@ -153,27 +149,18 @@ func layout(which: int) -> void:
 	var rows := grid.y
 	var n := columns*rows
 	cloth.set_count(n)
-	cloth.material.set_shader_parameter("compare_left",page==0)
 	for i in n:
 		var pos := Vector3(((i%columns)-(columns-1)*.5)*2.28,((rows-1)*.5-i/columns)*1.92,0.)
-		if page==0:
-			pos.y += .07
 		cloth.place(i,Transform3D(Basis.IDENTITY,pos))
-	camera.size = 2.56 if page==0 else maxf(rows*1.92,columns*2.28*9./16.)*(1.255 if page>=3 else 1.18)
+	camera.size = 2.30 if page==0 else maxf(rows*1.92,columns*2.28*9./16.)*(1.255 if page>=3 else 1.18)
 	camera.look_at_from_position(Vector3(2.15,2.5,23),Vector3.ZERO)
 	cloth.restart()
 	refresh()
 
 func refresh() -> void:
-	heading.text = "同屏对照     /     布边、惯性与回弹" if page==0 else "轻量布料      /      %d 片同屏" % cloth.count
+	heading.text = "轻量布料      /      单片近景" if page==0 else "轻量布料      /      %d 片同屏" % cloth.count
 	meta.text = "ClothLite      /      Godot 4.8      ·      "+adapter
-	note_a.text = "旧版     /     波形动画" if page==0 else ""
-	note_b.text = "轻量版     /     实时物理解算" if page==0 else ""
-	foot.text = "1  对照      2–5  数量      空格  阵风      S  阴影      Q  迭代 %d      P  暂停      B  测试      R  复位" % cloth.iterations
-
-func _process(_delta: float) -> void:
-	if page==0 and not busy and cloth.ready_for_use:
-		cloth.material.set_shader_parameter("seconds",cloth.clock_s)
+	foot.text = "1  近景      2–5  数量      空格  阵风      S  阴影      Q  迭代 %d      P  暂停      B  测试      R  复位" % cloth.iterations
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo) or busy or not cloth.ready_for_use:
@@ -225,8 +212,6 @@ func interactive_test() -> void:
 	heading.text = "1080p 性能记录    /    "+adapter
 	meta.text = "按任意键返回"
 	foot.text = folder
-	note_a.text = ""
-	note_b.text = ""
 	notice.text = trial.summary if ok else "测试未完成。请检查 1920 × 1080 独立窗口及输出目录。"
 	cloth.auto_step = not frozen
 	busy = false
