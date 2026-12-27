@@ -62,3 +62,9 @@ func _ready() -> void:
 - test 检查退出码、日志无错误、LAB_END true、timing.json 的 complete、8 组、各组 240 帧及 timestamps_ok。缺测项如实标记。重复时可在 test 后加 reverse。对比关闭、只绘制、动态、再次关闭。整帧中位差取 live.frame50 减去 before.frame50 和 after.frame50 的平均，另报 live.frame95、misses、kernel95、submit95 和 viewport95。viewport_delta 是视口 GPU 中位差。测量区间可能重叠，不相加。24* 含逐片外部输入。正式计时关闭录屏。
 - verify 检查 sanity.json 的 pass_all、自由点响应、相邻布片偏差、固定点误差和 96 片抽样。trajectory.bin 每条为小端 uint32 步号，随后 96 × 144 个点，每点 8 个 float32，前四个是上一子步的 xyzw，后四个是当前位置。抽样点通过不保证显示网格全程无穿插。
 - preview 或 record 在 -- 前加 --fixed-fps 60，替换 test 参数。前者输出 PNG 关键帧，后者输出 frame_0001.jpg 到 frame_0840.jpg。按 60 帧每秒编码并核对 14 秒时长，固定步长录制不证明实时帧率。
+
+## 发布与署名
+
+- 更新仓库时，检查根目录的 `THIRD_PARTY_NOTICES.md`。分别记录随包分发的代码和素材、单独使用的工具与历史版本的依赖。新增或替换外部组件时，核对来源、版本、许可原文和改动说明。
+- 发布游戏时，对照最终安装包检查插件、原生库、模型、字体、音频、贴图和权重。若随包分发 Godot 引擎，按[官方指南](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)附上引擎版权声明、MIT 许可文本及适用的第三方声明。部署脚本只复制源码，不生成成品的许可清单。
+- 若重新引入历史移植，核对上游许可和署名，按许可要求保留声明并标明改动。来源或授权范围未确认的项目要单独列出。

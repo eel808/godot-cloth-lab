@@ -37,8 +37,14 @@ python -I -B skills/godot-tinynedo/scripts/clothlite.py --addon ../MyGame
 
 当前实现仅处理上沿固定的单层矩形布片，支持逐片移动固定点。没有全身碰撞、布片互撞或自碰。布片数不能直接换算成角色数。评估性能时建议在实际场景中分别测量关闭布料、静止布片和实时解算，并单独记录投影设置与整帧 P95。
 
+## 来源与许可
+
+ClothLite 直接使用 Godot 的计算和渲染接口。当前版本不依赖 Blender NeDO 插件或 tinyNeDO 权重。旧版移植的来源、署名和许可证保留在 `v0.1.0` 标签中。
+
+[第三方来源与许可](THIRD_PARTY_NOTICES.md) 列出了插件、技术参考和导出游戏时应核对的声明。本仓库尚未为自身代码指定开源许可证。
+
 ## 维护
 
 - 复制整个 [Codex 技能目录](skills/godot-tinynedo) 即可安装。为兼容已有调用，目录名与调用名保持不变。
 - 运行 `python -I -B tools/check.py` 离线核验模板、生成演示并测试已有工程的修改保护。此检查无需启动 Godot。
-- [变更记录](CHANGELOG.md) 列出当前版本的更新。本仓库尚未指定许可协议。
+- [变更记录](CHANGELOG.md) 列出各版本的更新。
